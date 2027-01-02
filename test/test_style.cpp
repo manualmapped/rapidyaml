@@ -2487,6 +2487,29 @@ TEST(keymap, flow_sl_nested)
     }
 }
 
+TEST(style, squo_scalar_which_single_quotes_cannot_hold)
+{
+    // blanks next to a line break, and carriage returns, are lost in single quotes
+    const csubstr values[] = {
+        "a \n b", "a\t\n\t b", " \n ", "a\n  ", "a  \n", "a\rb", "a\r\nb",
+        "a longer scalar, to go through the word-wise scan \n here",
+    };
+    for(csubstr value : values)
+    {
+        SCOPED_TRACE(value);
+        Tree tree;
+        NodeRef root = tree.rootref();
+        root |= MAP;
+        root[value] = value;
+        tree._add_flags(root[value].id(), KEY_SQUO|VAL_SQUO);
+        const std::string emitted = emitrs_yaml<std::string>(tree);
+        const Tree parsed = parse_in_arena(to_csubstr(emitted));
+        const id_type child = parsed.first_child(parsed.root_id());
+        EXPECT_EQ(parsed.key(child), value);
+        EXPECT_EQ(parsed.val(child), value);
+    }
+}
+
 } // namespace yml
 } // namespace c4
 

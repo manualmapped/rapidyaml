@@ -293,9 +293,32 @@ size_t emit_scalar_squo_esc_(Emitter *C4_RESTRICT em, csubstr s, size_t pos, siz
 }
 
 
+/** A single-quoted scalar has no escapes: a carriage return, and
+ * blanks next to a line break, are lost when it is read back. */
+C4_NODISCARD inline bool scalar_squo_loses_chars_(csubstr s) noexcept
+{
+    for(size_t i = 0; i < s.len; ++i)
+    {
+        if(s.str[i] == '\r')
+            return true;
+        if(s.str[i] != '\n')
+            continue;
+        if(i > 0 && (s.str[i-1] == ' ' || s.str[i-1] == '\t'))
+            return true;
+        if(i + 1 < s.len && (s.str[i+1] == ' ' || s.str[i+1] == '\t'))
+            return true;
+    }
+    return false;
+}
+
 template<class Emitter>
 void emit_scalar_squo_nonewl_(Emitter *C4_RESTRICT em, csubstr s)
 {
+    if C4_UNLIKELY(s.len && memchr(s.str, '\r', s.len)) // NOLINT
+    {
+        detail::emit_scalar_dquo_(em, s);
+        return;
+    }
     em->write_('\'');
     size_t pos = 0; // tracks the last character that was already written
     if(s.len < swar_min_len_)
@@ -325,6 +348,11 @@ void emit_scalar_squo_nonewl_(Emitter *C4_RESTRICT em, csubstr s)
 template<class Emitter>
 void emit_scalar_squo_(Emitter *C4_RESTRICT em, csubstr s, typename Emitter::indent_type ilevel)
 {
+    if C4_UNLIKELY(detail::scalar_squo_loses_chars_(s))
+    {
+        detail::emit_scalar_dquo_(em, s);
+        return;
+    }
     em->write_('\'');
     size_t pos = 0; // tracks the last character that was already written
     size_t i = 0;
